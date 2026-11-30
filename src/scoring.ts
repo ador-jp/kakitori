@@ -87,7 +87,7 @@ export function evaluate(actualRaw: Stroke[], expectedRaw: Stroke[]): Evaluation
     results.push({ expected: matched.j, actual: i, direction, start, end, shape, position, score: Math.round((direction + shape * 2 + position) / 4) });
   }
   const countPenalty = Math.abs(actual.length - expected.length) * 18;
-  const avg = (key: keyof StrokeResult) => n ? results.reduce((s, r) => s + Number(r[key]), 0) / n : 0;
+  const avg = (key: keyof StrokeResult) => results.reduce((s, r) => s + Number(r[key]), 0) / n;
   const orderMistakes = results.filter(r => r.expected !== r.actual).length;
   const order = Math.max(0, Math.round(100 - countPenalty - orderMistakes * 25));
   const direction = Math.round(avg('direction')), position = Math.round(avg('position')), shape = Math.round(avg('shape'));
