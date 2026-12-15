@@ -126,9 +126,14 @@ function referenceError(error: unknown) {
   app.querySelector<HTMLButtonElement>('#retry')!.onclick = () => mode === 'test' ? openTestQuestion(testIndex) : practice(selected);
 }
 
+function setPracticeQuery() {
+  setQuery({ grade, ...(mode === 'test' ? {} : { kanji: selected }), mode, ...(debug ? { debug: '1' } : {}) });
+}
+
 async function practice(char: string, answer?: TestAnswer) {
   resultSaved = false;
-  selected = char; strokes = answer?.strokes ?? []; reference = answer?.reference ?? []; showModel = mode !== 'test'; setQuery({ grade, ...(mode === 'test' ? {} : { kanji: char }), mode, ...(debug ? { debug: '1' } : {}) });
+  selected = char; strokes = answer?.strokes ?? []; reference = answer?.reference ?? []; showModel = mode !== 'test';
+  setPracticeQuery();
   if (answer?.reference) { referenceLoad.invalidate(); renderPractice(); return; }
   app.innerHTML = '<header class="compact"><button class="back">← 漢字一覧</button><h1>読み込み中</h1></header><main><p role="status">お手本を読み込んでいます…</p></main>';
   app.querySelector<HTMLButtonElement>('.back')!.onclick = () => choose(grade);
@@ -159,7 +164,7 @@ function renderPractice(result?: Evaluation) {
   if (modeSelect) modeSelect.onchange = e => {
     const requested = (e.target as HTMLSelectElement).value;
     if (requested === 'test') { modeSelect.value = mode; enterTest(() => startTest([selected], { char: selected, strokes, reference })); return; }
-    mode = requested; resultSaved = false; showModel = true; renderPractice();
+    mode = requested; resultSaved = false; showModel = true; setPracticeQuery(); renderPractice();
   };
   app.querySelector<HTMLButtonElement>('#undo')!.onclick = () => { strokes.pop(); resultSaved = false; renderPractice(); };
   app.querySelector<HTMLButtonElement>('#clear')!.onclick = () => { strokes = []; resultSaved = false; renderPractice(); };
