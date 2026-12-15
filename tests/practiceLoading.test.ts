@@ -7,8 +7,9 @@ vi.mock('virtual:pwa-register', () => ({ registerSW: vi.fn() }));
 vi.mock('../src/preferences', () => ({ loadSlowDemo: () => false }));
 vi.mock('../src/selection', async importOriginal => ({ ...await importOriginal<typeof import('../src/selection')>(), selectRandom: () => ['一', '二'] }));
 vi.mock('../src/storage', () => ({ loadProgress: vi.fn(() => ({})), saveResult: vi.fn() }));
+const evaluation = vi.hoisted(() => ({ total: 85, order: 85, direction: 85, position: 85, shape: 85, strokes: [], messages: [], passed: true }));
 vi.mock('../src/scoring', () => ({
-  evaluate: vi.fn(() => ({ total: 85, strokes: [], messages: [], passed: true })),
+  evaluate: vi.fn(() => evaluation),
   isScored: vi.fn(() => true),
   correctionStrokeIndices: () => []
 }));
@@ -29,6 +30,10 @@ class Screen {
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
         setPointerCapture() {}, querySelectorAll: () => [], insertAdjacentHTML() {}
       });
+      if (id?.[1] === 'hide-answer') Object.assign(node, {
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 50 }), setPointerCapture: vi.fn(), setAttribute: vi.fn()
+      });
+      if (id?.[1] === 'review-strokes') node.setAttribute = vi.fn();
       node.remove = () => {
         this.html = this.html.replace(/<section id="prompt-notice"[\s\S]*?<\/section>/, '');
         this.nodes.delete('#prompt-notice'); this.nodes.delete('#prompt-retry');
@@ -125,6 +130,11 @@ function judge() {
   frames = [];
 }
 
+function finishReview() {
+  app.click('#next');
+  app.click('#next');
+}
+
 it.each(['#finish', '.back'])('keeps a pending update deferred on test results until leaving via %s', async exit => {
   const events = new EventTarget(), reload = vi.fn();
   Object.assign(document, { addEventListener: events.addEventListener.bind(events), visibilityState: 'visible' });
@@ -137,7 +147,12 @@ it.each(['#finish', '.back'])('keeps a pending update deferred on test results u
   vi.mocked(registerSW).mock.calls[0][0]!.onNeedReload!();
   expect(reload).not.toHaveBeenCalled();
   app.click('#next'); loads[loads.length - 1].resolve(); await settle();
-  app.click('#next');
+  judge();
+  events.dispatchEvent(new Event('click'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(app.innerHTML).toContain('テストの振り返り');
+  expect(reload).not.toHaveBeenCalled();
+  finishReview();
   events.dispatchEvent(new Event('click'));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(app.innerHTML).toContain('<h1>テスト結果</h1>');
@@ -332,7 +347,8 @@ describe('weak-list practice sequence', () => {
     await openWeakList();
     await startTest();
     app.click('#next'); loads[loads.length - 1].resolve(); await settle();
-    app.click('#next');
+    judge();
+    finishReview();
     expect(app.innerHTML).toContain('<h1>テスト結果</h1>');
   });
 });
@@ -404,7 +420,7 @@ describe('per-stroke hints', () => {
   });
 });
 
-describe('new answers after judging', () => {
+describe('editing answers before batch grading', () => {
   beforeEach(() => {
     vi.stubGlobal('DOMParser', class { parseFromString() { return { querySelectorAll: () => [{ getAttribute: () => '' }] }; } });
     document.createElementNS = vi.fn(() => ({ style: {}, append() {}, remove() {}, setAttribute() {}, getTotalLength: () => 1, getPointAtLength: (x: number) => ({ x, y: 0 }) })) as unknown as typeof document.createElementNS;
@@ -417,63 +433,61 @@ describe('new answers after judging', () => {
     expect(app.querySelector('#model')).toBeNull();
   };
 
-  it.each(['#clear', '#undo'])('hides the model and clears the result after %s in test mode', async control => {
+  it.each(['#clear', '#undo'])('edits a retained answer with %s without revealing the model or grading', async control => {
     await startTest();
     drawStroke();
-    judge();
-    expect(app.innerHTML).toContain('class="ref ');
-    expect(app.querySelector('.result')).not.toBeNull();
-    app.click(control);
-    expectUnanswered();
-    drawStroke();
-    judge();
-    judge();
-    expect(saveResult).toHaveBeenCalledTimes(2);
     app.click('#next');
     loads.at(-1)!.resolve();
     await settle();
+    app.click('#previous');
+    expect(app.innerHTML).toContain('class="student ');
+    app.click(control);
     expectUnanswered();
+    expect(app.innerHTML).not.toContain('class="student ');
+    expect(evaluate).not.toHaveBeenCalled();
+    drawStroke();
     app.click('#next');
+    expect(evaluate).not.toHaveBeenCalled();
+    judge();
+    expect(saveResult).toHaveBeenCalledExactlyOnceWith('一', 85);
+    finishReview();
     expect(app.innerHTML).toContain('<b>一</b>85点');
   });
 
   it('keeps the board stationary and preserves pointer coordinates until pointerup', async () => {
     await startTest();
     drawStroke();
-    judge();
     const board = app.querySelector('#board')!;
     board.getBoundingClientRect = () => ({ left: 0, top: 100, width: 100, height: 100 });
-    const remove = vi.fn();
-    board.querySelectorAll = vi.fn(() => [{ remove }]);
     const event = { pointerId: 1, isPrimary: true, clientX: 10, clientY: 120, preventDefault() {} };
     (board.onpointerdown as (event: unknown) => void)({ ...event, isPrimary: false });
-    expect(app.querySelector('.result')).not.toBeNull();
+    expectUnanswered();
     (board.onpointerdown as (event: unknown) => void)(event);
     expect(app.querySelector('#board')).toBe(board);
-    expect(app.querySelector('.result')).not.toBeNull();
-    expect(board.querySelectorAll).toHaveBeenCalledWith('.ref,.number,.correction,.success-circle,.success-mark');
-    expect(remove).toHaveBeenCalled();
+    expectUnanswered();
     (board.onpointermove as (event: unknown) => void)({ ...event, clientX: 80 });
     expect(app.querySelector('#board')).toBe(board);
     (board.onpointerup as (event: unknown) => void)({ ...event, clientX: 80 });
     expectUnanswered();
+    expect(evaluate).not.toHaveBeenCalled();
+    app.click('#next'); loads.at(-1)!.resolve(); await settle();
     judge();
-    judge();
-    expect(saveResult).toHaveBeenCalledTimes(2);
+    expect(saveResult).toHaveBeenCalledExactlyOnceWith('一', 85);
     const strokes = vi.mocked(evaluate).mock.calls.at(-1)![0];
     expect(strokes).toHaveLength(2);
     expect(strokes[1]).toEqual([{ x: 0.1, y: 0.2 }, { x: 0.8, y: 0.2 }]);
   });
 
-  it.each(['onpointercancel', 'onlostpointercapture'])('returns to the unanswered screen after %s', async handler => {
+  it.each(['onpointercancel', 'onlostpointercapture'])('discards the in-progress stroke after %s without giving feedback', async handler => {
     await startTest();
     drawStroke();
-    judge();
     const board = app.querySelector('#board')!;
     const event = { pointerId: 1, isPrimary: true, clientX: 10, clientY: 20, preventDefault() {} };
     (board.onpointerdown as (event: unknown) => void)(event);
     (board[handler] as (event: unknown) => void)(event);
     expectUnanswered();
+    expect(evaluate).not.toHaveBeenCalled();
+    app.click('#next'); loads.at(-1)!.resolve(); await settle();
     judge();
     expect(vi.mocked(evaluate).mock.calls.at(-1)![0]).toHaveLength(1);
   });
@@ -494,28 +508,30 @@ describe('new answers after judging', () => {
   });
 });
 
-describe('leaving a range test via mode selection', () => {
+describe('leaving a range test via the list', () => {
   const changeMode = (mode: string) => {
     const select = app.querySelector('#mode')!;
     select.value = mode;
     (select.onchange as (event: unknown) => void)({ target: select });
   };
 
-  it.each(['free', 'order'])('ends the test and follows grade order after switching to %s', async mode => {
+  it.each(['free', 'order'])('ends the test and follows grade order after returning to %s practice', async mode => {
     await startTest();
     drawStroke();
-    judge();
     expect(app.innerHTML).toContain('テスト 1 / 2問');
+    expect(saveResult).not.toHaveBeenCalled();
+    app.click('.back');
+    app.click('[data-kanji="一"]'); loads.at(-1)!.resolve(); await settle();
     changeMode(mode);
     expect(app.querySelector('#mode')!.value).toBe(mode);
     expect(app.innerHTML).toContain('「一」の練習');
     expect(app.innerHTML).not.toContain('test-progress');
     expect(app.querySelector('.result')).toBeNull();
-    const result = vi.mocked(evaluate).mock.results.at(-1)!.value;
-    vi.mocked(evaluate).mockReturnValueOnce({ ...result, total: 12 });
+    drawStroke();
+    vi.mocked(evaluate).mockReturnValueOnce({ ...evaluation, total: 12, passed: false });
     judge();
     judge();
-    expect(saveResult).toHaveBeenCalledTimes(2);
+    expect(saveResult).toHaveBeenCalledTimes(1);
     expect(saveResult).toHaveBeenLastCalledWith('一', 12);
     for (const kanji of ['二', '一']) {
       app.click('#next');
@@ -529,7 +545,8 @@ describe('leaving a range test via mode selection', () => {
     await startTest();
     expect(app.innerHTML).toContain('テスト 1 / 2問');
     app.click('#next'); loads.at(-1)!.resolve(); await settle();
-    app.click('#next');
+    judge();
+    finishReview();
     expect(app.innerHTML).toContain('0 / 2問を判定しました');
     expect(app.innerHTML).not.toContain('12点');
     expect(app.innerHTML).not.toContain('85点');
@@ -538,7 +555,9 @@ describe('leaving a range test via mode selection', () => {
   it('can end the test from the second question without retaining its index', async () => {
     await startTest();
     app.click('#next'); loads.at(-1)!.resolve(); await settle();
-    drawStroke(); judge();
+    drawStroke();
+    app.click('.back');
+    app.click('[data-kanji="二"]'); loads.at(-1)!.resolve(); await settle();
     changeMode('free');
     expect(app.innerHTML).toContain('「二」の練習');
     expect(app.innerHTML).not.toContain('test-progress');
@@ -627,62 +646,156 @@ describe('saving judged attempts', () => {
     expect(saveResult).toHaveBeenCalledExactlyOnceWith('一', 85);
   });
 
-  it('updates test question scores on every judge but saves once per attempt', async () => {
+  it('grades and saves both answers in one batch and does not resave while reviewing', async () => {
     app.click('.back');
     await startTest();
     drawStroke();
-    judge();
-    const result = vi.mocked(evaluate).mock.results.at(-1)!.value;
-    vi.mocked(evaluate).mockReturnValueOnce({ ...result, total: 65 });
-    judge();
-    expect(saveResult).toHaveBeenCalledTimes(1);
+    expect(app.querySelector('#judge')).toBeNull();
+    expect(app.innerHTML).not.toContain('class="ref ');
     app.click('#next');
     loads.at(-1)!.resolve();
     await settle();
     drawStroke();
+    expect(evaluate).not.toHaveBeenCalled();
+    expect(saveResult).not.toHaveBeenCalled();
+    vi.mocked(evaluate).mockReturnValueOnce({ ...evaluation, total: 65, passed: false });
     judge();
-    judge();
+    expect(app.innerHTML).toContain('不正解：お手本「一」');
+    expect(app.querySelector('#board')!.onpointerdown).toBeUndefined();
+    expect(app.querySelector('#clear')).toBeNull();
+    app.click('#next');
+    expect(app.innerHTML).toContain('正解：お手本「二」');
+    app.click('#previous');
+    expect(app.innerHTML).toContain('不正解：お手本「一」');
+    expect(evaluate).toHaveBeenCalledTimes(2);
     expect(saveResult).toHaveBeenCalledTimes(2);
     expect(saveResult).toHaveBeenLastCalledWith('二', 85);
-    app.click('#next');
+    finishReview();
     expect(app.innerHTML).toContain('平均 75点');
     expect(app.innerHTML).toContain('<b>一</b>65点');
     expect(app.innerHTML).toContain('<b>二</b>85点');
+    app.click('#review');
+    expect(app.innerHTML).toContain('不正解：お手本「一」');
+    finishReview();
+    expect(saveResult).toHaveBeenCalledTimes(2);
     app.click('#retry');
     loads.at(-1)!.resolve();
     await settle();
+    expect(app.innerHTML).not.toContain('class="student ');
     drawStroke();
+    app.click('#next'); loads.at(-1)!.resolve(); await settle();
+    expect(app.innerHTML).not.toContain('class="student ');
     judge();
     expect(saveResult).toHaveBeenCalledTimes(3);
   });
 });
 
-describe('range-test average including unjudged questions', () => {
+describe('range-test average including blank or unscored answers', () => {
   it.each([
-    { answers: ['judge', 'judge'], average: 85, unjudged: 0 },
-    { answers: ['judge', 'skip'], average: 43, unjudged: 1 },
-    { answers: ['draw', 'judge'], average: 43, unjudged: 1 },
+    { answers: ['draw', 'draw'], average: 85, unjudged: 0 },
+    { answers: ['draw', 'skip'], average: 43, unjudged: 1 },
+    { answers: ['skip', 'draw'], average: 43, unjudged: 1 },
     { answers: ['skip', 'skip'], average: 0, unjudged: 2 },
-    { answers: ['draw', 'draw'], average: 0, unjudged: 2 },
-    { answers: ['unscored', 'judge'], average: 43, unjudged: 1 },
-    { answers: ['error', 'judge'], average: 43, unjudged: 1 }
+    { answers: ['unscored', 'draw'], average: 43, unjudged: 1 }
   ])('counts unjudged answers as zero: $answers', async ({ answers, average, unjudged }) => {
     await startTest();
     for (const [i, answer] of answers.entries()) {
       if (answer !== 'skip') drawStroke();
       if (answer === 'unscored') vi.mocked(isScored).mockReturnValueOnce(false);
-      if (answer === 'error') vi.mocked(evaluate).mockImplementationOnce(() => { throw new Error('evaluation failed'); });
-      if (['judge', 'unscored', 'error'].includes(answer)) judge();
-      app.click('#next');
-      if (i === 0) { loads[loads.length - 1].resolve(); await settle(); }
+      if (i === 0) { app.click('#next'); loads.at(-1)!.resolve(); await settle(); }
     }
+    judge();
+    if (answers[0] === 'skip') expect(app.innerHTML).toContain('未回答：お手本「一」');
+    finishReview();
     expect(app.innerHTML).toContain(`平均 ${average}点`);
     expect(app.innerHTML).toContain(`${2 - unjudged} / 2問を判定しました`);
-    expect(app.innerHTML).toContain(`未判定 ${unjudged}問（0点で計算）`);
+    expect(app.innerHTML).toContain(`未回答・未判定 ${unjudged}問（0点で計算）`);
     answers.forEach((answer, i) => {
-      expect(app.innerHTML).toContain(`<b>${['一', '二'][i]}</b>${answer === 'judge' ? '85点' : '未判定'}`);
+      expect(app.innerHTML).toContain(`<b>${['一', '二'][i]}</b>${answer === 'draw' ? '85点' : answer === 'skip' ? '未回答' : '未判定'}`);
     });
     expect(saveResult).toHaveBeenCalledTimes(2 - unjudged);
+  });
+
+  it('preserves both answers and saves neither when grading fails mid-batch', async () => {
+    await startTest();
+    drawStroke();
+    app.click('#next'); loads.at(-1)!.resolve(); await settle();
+    drawStroke();
+    const error = new Error('evaluation failed');
+    vi.mocked(evaluate).mockImplementationOnce(vi.mocked(evaluate).getMockImplementation()!).mockImplementationOnce(() => { throw error; });
+    judge();
+    expect(console.error).toHaveBeenCalledWith(error);
+    expect(app.querySelector('#hint')!.textContent).toContain('もう一度押してください');
+    expect(saveResult).not.toHaveBeenCalled();
+    judge();
+    expect(saveResult).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('hold to hide the reviewed answer', () => {
+  beforeEach(async () => {
+    await restart({}, '?grade=e1&kanji=一&mode=test');
+    loads[0].resolve();
+    await settle();
+    drawStroke();
+    judge();
+    expect(app.innerHTML).toContain('1 / 1問');
+  });
+
+  it.each(['onpointerup', 'onpointerleave', 'onpointercancel', 'onlostpointercapture', 'onpointermove'])('restores the student layer on %s', handler => {
+    const button = app.querySelector('#hide-answer')!;
+    const student = app.querySelector('#review-strokes')!;
+    const send = (name: string, event: unknown) => (button[name] as (event: unknown) => void)(event);
+    const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, clientX: 10, clientY: 20 };
+    send('onpointerdown', { ...pointer, button: 2 });
+    expect(student.setAttribute).not.toHaveBeenCalled();
+    send('onpointerdown', pointer);
+    expect(button.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+    send('onpointerup', { ...pointer, pointerId: 2 });
+    send('onpointermove', pointer);
+    expect(student.setAttribute).toHaveBeenCalledTimes(1);
+    send(handler, { ...pointer, clientX: 105 });
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    send('onclick', { detail: 1 });
+    expect(student.setAttribute).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([' ', 'Enter'])('reflects keyboard hold and restores the student layer on release or blur (%j)', key => {
+    const button = app.querySelector('#hide-answer')!;
+    const student = app.querySelector('#review-strokes')!;
+    const send = (name: string, key?: string) => (button[name] as (event: unknown) => void)({ key, preventDefault() {} });
+    expect(app.innerHTML).toContain('id="hide-answer" aria-pressed="false"');
+    send('onkeydown', key);
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+    send('onkeyup', key);
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    send('onkeydown', key);
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    send('onblur');
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  });
+
+  it('toggles on activation without a pointer or key hold and resets when review is reopened', () => {
+    const button = app.querySelector('#hide-answer')!;
+    const student = app.querySelector('#review-strokes')!;
+    const activate = () => button.onclick!({ detail: 0 });
+    activate();
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+    activate();
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    activate();
+    app.click('#next');
+    app.click('#review');
+    expect(app.innerHTML).toContain('id="hide-answer" aria-pressed="false"');
+    expect(app.innerHTML).toContain('<g id="review-strokes">');
   });
 });
 
@@ -982,16 +1095,17 @@ describe('practice reference loading screens', () => {
     expect(app.innerHTML).not.toContain('1〜0');
   });
 
-  it.each(['resolve', 'reject'] as const)('keeps the test summary when a pending reference later %ss', async outcome => {
+  it.each(['resolve', 'reject'] as const)('ignores a stale next click before the pending reference %ss', async outcome => {
     await startTest();
     const next = app.querySelector('#next')!.onclick!;
     next({});
     next({});
-    expect(app.innerHTML).toContain('<h1>テスト結果</h1>');
+    expect(app.innerHTML).toContain('お手本を読み込んでいます');
+    expect(app.querySelector('#judge')).toBeNull();
     if (outcome === 'resolve') loads[1].resolve();
     else loads[1].reject(new Error('late failure'));
     await settle();
-    expect(app.innerHTML).toContain('<h1>テスト結果</h1>');
+    expect(app.innerHTML).toContain(outcome === 'resolve' ? 'テスト 2問目' : 'お手本を読み込めませんでした');
     expect(app.innerHTML).not.toContain('テスト 3問目');
   });
 
@@ -1006,23 +1120,25 @@ describe('practice reference loading screens', () => {
     loads[1].resolve();
     await settle();
     expect(app.innerHTML).toContain('テスト 2問目');
+    drawStroke();
     app.click('#judge');
     frames.shift()!(0);
     expect(evaluate).toHaveBeenCalledOnce();
     expect(saveResult).toHaveBeenCalledExactlyOnceWith('二', 85);
   });
 
-  it('discards scoring queued before the next reference starts loading', async () => {
+  it('discards a batch queued before returning to the previous question', async () => {
     await startTest();
-    app.click('#judge');
     app.click('#next');
+    loads.at(-1)!.resolve();
+    await settle();
+    drawStroke();
+    app.click('#judge');
+    app.click('#previous');
     frames.shift()!(0);
     expect(evaluate).not.toHaveBeenCalled();
     expect(saveResult).not.toHaveBeenCalled();
-    expect(app.innerHTML).toContain('お手本を読み込んでいます');
-    loads[1].resolve();
-    await settle();
-    expect(app.innerHTML).toContain('テスト 2問目');
+    expect(app.innerHTML).toContain('テスト 1問目');
   });
 });
 
