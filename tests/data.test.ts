@@ -20,4 +20,17 @@ describe('テストの例文', () => {
     expect(prompts.食.reading).toBe('たべる');
     expect(prompts.食.example.replaceAll('食', '□')).toBe('りんごを□べる');
   });
+
+  it.each([
+    ['被', 'こうむる', '損害を□る'],
+    ['獲', 'カク', '金メダルを□得する'],
+    ['脅', 'おびやかす', '嵐が町を□かす'],
+    ['温', 'あたたかい', 'スープが□かい'],
+    ['柔', 'やわらかい', '布が□らかい'],
+    ['暖', 'あたたかい', '部屋が□かい'],
+    ['軟', 'やわらかい', '土が□らかい'],
+  ] as const)('「%s」の読み「%s」が例文「%s」に合う', (char, reading, example) => {
+    expect(prompts[char].reading).toBe(reading);
+    expect(prompts[char].example.replaceAll(char, '□')).toBe(example);
+  });
 });
