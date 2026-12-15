@@ -835,6 +835,26 @@ describe('grade parameters', () => {
   });
 });
 
+describe('practice mode links', () => {
+  it.each([['free', 'order'], ['order', 'free']])('keeps the new mode on reload after switching from %s to %s', async (initial, requested) => {
+    const url = new URL(`https://example.test/kakitori/?grade=e1&kanji=一&mode=${initial}`);
+    vi.mocked(history.replaceState).mockImplementation((_state, _title, next) => { url.href = new URL(next!, url).href; });
+    await restart({}, url.search);
+    loads[0].resolve(); await settle();
+
+    const select = app.querySelector('#mode')!;
+    expect(select.value).toBe(initial);
+    select.value = requested;
+    (select.onchange as (event: unknown) => void)({ target: select });
+    expect(app.querySelector('#mode')!.value).toBe(requested);
+
+    await restart({}, url.search);
+    loads[0].resolve(); await settle();
+    expect(app.innerHTML).toContain('「一」の練習');
+    expect(app.querySelector('#mode')!.value).toBe(requested);
+  });
+});
+
 describe('independent prompt loading', () => {
   it('waits for pending prompts before entering a test deep link', async () => {
     let resolvePrompts!: (response: unknown) => void;
