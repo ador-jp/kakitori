@@ -7,3 +7,6 @@ header{padding-top:calc(2rem + env(safe-area-inset-top))}
 .test-question h2,.test-question p{margin:.2rem}
 .test-question strong{display:block;font-size:1.2rem}
 .test-question.answered{border-color:#168257;background:#effaf4}
+.test-review .board-wrap{width:min(50vh,85vw,420px)}
+.review-tools{text-align:center;margin-bottom:.65rem}
+#hide-answer{touch-action:none;-webkit-user-select:none;user-select:none}
