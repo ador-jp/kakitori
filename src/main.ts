@@ -26,7 +26,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) regist
 }));
 
 function urlFor(char: string) { return `./data/kanji/${char.codePointAt(0)!.toString(16).padStart(5, '0')}.svg`; }
-function setQuery(values: Record<string, string>) { const q = new URLSearchParams(values); history.replaceState(null, '', `?${q}`); }
+function setQuery(values: Record<string, string>) { const q = new URLSearchParams(values).toString(); history.replaceState(null, '', q ? `?${q}` : location.pathname); }
 function escapeHtml(value: string) { const el = document.createElement('span'); el.textContent = value; return el.innerHTML; }
 function validGrade(key: string) { return Object.prototype.hasOwnProperty.call(labels, key) && Object.prototype.hasOwnProperty.call(meta, key) && Array.isArray(meta[key]) ? key : 'e1'; }
 
@@ -78,6 +78,7 @@ async function loadReference(char: string) {
 function home() {
   referenceLoad.invalidate();
   selected = ''; testQueue = [];
+  if (new URLSearchParams(location.search).has('grade')) setQuery(debug ? { debug: '1' } : {});
   app.innerHTML = `<header><h1>かきとり</h1><p>書き順を見ながら、漢字を楽しく練習しよう</p></header><main>
     <section aria-labelledby="grade-title"><h2 id="grade-title">学年を選んでください</h2><div class="grade-grid">${Object.entries(labels).map(([key, label]) => `<button class="grade" data-grade="${key}">${label}<small>${meta[key].length}字</small></button>`).join('')}</div></section>
     <section><h2>学習メニュー</h2><div class="menu"><button id="weak">苦手な漢字</button><button id="progress">これまでの練習</button></div><p class="privacy">学習記録はこの端末だけに保存され、外部へ送信されません。</p></section></main>`;

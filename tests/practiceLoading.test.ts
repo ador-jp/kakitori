@@ -687,6 +687,19 @@ describe('range-test average including unjudged questions', () => {
 });
 
 describe('grade parameters', () => {
+  it('stays on Home when reloaded after leaving a grade list', async () => {
+    const url = new URL('https://example.test/kakitori/?grade=e1');
+    vi.stubGlobal('location', url);
+    vi.mocked(history.replaceState).mockImplementation((_state, _title, next) => { url.href = new URL(next!, url).href; });
+
+    app.click('.back');
+    expect(app.innerHTML).toContain('<h1>かきとり</h1>');
+
+    await restart({}, url.search);
+    expect(app.innerHTML).toContain('<h1>かきとり</h1>');
+    expect(url.pathname).toBe('/kakitori/');
+  });
+
   it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'unknown', ''])('falls back to the e1 list for grade=%s', async grade => {
     await restart({}, `?grade=${grade}`);
     expect(app.innerHTML).toContain('<h1>小学1年</h1>');
