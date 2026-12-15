@@ -257,7 +257,7 @@ function showTestReview(results: (Evaluation | undefined)[], index: number) {
   const answer = testAnswers[index], result = results[index], last = index === results.length - 1;
   selected = answer.char; strokes = answer.strokes; reference = answer.reference!;
   const status = result ? result.passed ? '正解' : '不正解' : testAnswerLabel(answer);
-  app.innerHTML = `<header class="compact"><button class="back">← 漢字一覧</button><h1 tabindex="-1">テストの振り返り</h1></header><main class="practice test-review"><p class="test-progress">${index + 1} / ${results.length}問</p><section class="test-question answered"><h2>${status}：お手本「${answer.char}」</h2></section>${boardHtml(result, true)}<div class="review-tools"><button id="hide-answer" ${strokes.length ? '' : 'disabled'}>押している間だけ自分の答えを隠す</button></div><div class="actions">${index > 0 ? '<button id="previous">前の解答</button>' : ''}<button id="next" class="primary">${last ? 'テスト結果' : '次の解答'}</button></div>${result ? resultHtml(result) : '<p class="hint">0点で計算します。</p>'}</main>`;
+  app.innerHTML = `<header class="compact"><button class="back">← 漢字一覧</button><h1 tabindex="-1">テストの振り返り</h1></header><main class="practice test-review"><p class="test-progress">${index + 1} / ${results.length}問</p><section class="test-question answered"><h2>${status}：お手本「${answer.char}」</h2></section>${boardHtml(result, true)}<div class="review-tools"><button id="hide-answer" aria-pressed="false" ${strokes.length ? '' : 'disabled'}>押している間だけ自分の答えを隠す</button></div><div class="actions">${index > 0 ? '<button id="previous">前の解答</button>' : ''}<button id="next" class="primary">${last ? 'テスト結果' : '次の解答'}</button></div>${result ? resultHtml(result) : '<p class="hint">0点で計算します。</p>'}</main>`;
   app.querySelector<HTMLButtonElement>('.back')!.onclick = () => choose(grade);
   const previous = app.querySelector<HTMLButtonElement>('#previous');
   if (previous) previous.onclick = () => showTestReview(results, index - 1);
@@ -271,7 +271,11 @@ function bindHideAnswer() {
   const strokes = app.querySelector<SVGGElement>('#review-strokes')!;
   let pointerId: number | null = null;
   let key: string | null = null;
-  const update = () => strokes.setAttribute('visibility', pointerId !== null || key !== null ? 'hidden' : 'visible');
+  const update = () => {
+    const hidden = pointerId !== null || key !== null;
+    strokes.setAttribute('visibility', hidden ? 'hidden' : 'visible');
+    button.setAttribute('aria-pressed', String(hidden));
+  };
   const release = (event: PointerEvent) => { if (event.pointerId === pointerId) { pointerId = null; update(); } };
   button.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0 || pointerId !== null) return;

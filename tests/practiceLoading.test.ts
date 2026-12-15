@@ -30,7 +30,7 @@ class Screen {
         setPointerCapture() {}, querySelectorAll: () => [], insertAdjacentHTML() {}
       });
       if (id?.[1] === 'hide-answer') Object.assign(node, {
-        getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 50 }), setPointerCapture: vi.fn()
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 50 }), setPointerCapture: vi.fn(), setAttribute: vi.fn()
       });
       if (id?.[1] === 'review-strokes') node.setAttribute = vi.fn();
       node.remove = () => {
@@ -720,25 +720,31 @@ describe('hold to hide the reviewed answer', () => {
     send('onpointerdown', pointer);
     expect(button.setPointerCapture).toHaveBeenCalledWith(1);
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
     send('onpointerup', { ...pointer, pointerId: 2 });
     send('onpointermove', pointer);
     expect(student.setAttribute).toHaveBeenCalledTimes(1);
     send(handler, { ...pointer, clientX: 105 });
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
   });
 
-  it('restores the student layer after releasing the keyboard key or leaving the button', () => {
+  it.each([' ', 'Enter'])('reflects keyboard hold and restores the student layer on release or blur (%j)', key => {
     const button = app.querySelector('#hide-answer')!;
     const student = app.querySelector('#review-strokes')!;
     const send = (name: string, key?: string) => (button[name] as (event: unknown) => void)({ key, preventDefault() {} });
-    send('onkeydown', ' ');
+    expect(app.innerHTML).toContain('id="hide-answer" aria-pressed="false"');
+    send('onkeydown', key);
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
-    send('onkeyup', ' ');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+    send('onkeyup', key);
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
-    send('onkeydown', 'Enter');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    send('onkeydown', key);
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
     send('onblur');
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
   });
 });
 
