@@ -53,7 +53,7 @@ npm install
 npm run dev
 npm test
 npm run validate:data
-npm run update:prompts  # 文化庁「常用漢字表」からテスト問題を更新
+npm run update:prompts  # 未登録の漢字の用例を文化庁「常用漢字表」から補う
 npm run build
 ```
 
