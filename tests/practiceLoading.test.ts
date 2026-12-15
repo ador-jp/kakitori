@@ -759,6 +759,8 @@ describe('hold to hide the reviewed answer', () => {
     send(handler, { ...pointer, clientX: 105 });
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
     expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    send('onclick', { detail: 1 });
+    expect(student.setAttribute).toHaveBeenCalledTimes(2);
   });
 
   it.each([' ', 'Enter'])('reflects keyboard hold and restores the student layer on release or blur (%j)', key => {
@@ -777,6 +779,23 @@ describe('hold to hide the reviewed answer', () => {
     send('onblur');
     expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
     expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  });
+
+  it('toggles on activation without a pointer or key hold and resets when review is reopened', () => {
+    const button = app.querySelector('#hide-answer')!;
+    const student = app.querySelector('#review-strokes')!;
+    const activate = () => button.onclick!({ detail: 0 });
+    activate();
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'hidden');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+    activate();
+    expect(student.setAttribute).toHaveBeenLastCalledWith('visibility', 'visible');
+    expect(button.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+    activate();
+    app.click('#next');
+    app.click('#review');
+    expect(app.innerHTML).toContain('id="hide-answer" aria-pressed="false"');
+    expect(app.innerHTML).toContain('<g id="review-strokes">');
   });
 });
 

@@ -274,8 +274,9 @@ function bindHideAnswer() {
   const strokes = app.querySelector<SVGGElement>('#review-strokes')!;
   let pointerId: number | null = null;
   let key: string | null = null;
+  let toggled = false;
   const update = () => {
-    const hidden = pointerId !== null || key !== null;
+    const hidden = toggled || pointerId !== null || key !== null;
     strokes.setAttribute('visibility', hidden ? 'hidden' : 'visible');
     button.setAttribute('aria-pressed', String(hidden));
   };
@@ -299,6 +300,11 @@ function bindHideAnswer() {
   };
   button.onkeyup = event => { if (event.key === key) { key = null; update(); } };
   button.onblur = () => { key = null; pointerId = null; update(); };
+  button.onclick = event => {
+    if (event.detail !== 0 || pointerId !== null || key !== null) return;
+    toggled = !toggled;
+    update();
+  };
 }
 
 function showTestSummary(results: (Evaluation | undefined)[]) {
